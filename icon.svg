@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0a1526" />
+      <stop offset="100%" stop-color="#03060c" />
+    </radialGradient>
+    <linearGradient id="neonCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f0ff" />
+      <stop offset="100%" stop-color="#0088ff" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Background Shield -->
+  <rect width="512" height="512" rx="100" fill="url(#bgGrad)" stroke="#00f0ff" stroke-width="8" />
+
+  <!-- Outer HUD Ring -->
+  <circle cx="256" cy="256" r="180" fill="none" stroke="#00f0ff" stroke-width="4" stroke-dasharray="20 10" opacity="0.6" />
+  <circle cx="256" cy="256" r="140" fill="none" stroke="#ffb800" stroke-width="3" opacity="0.5" />
+
+  <!-- Robot Head / Camera Shape -->
+  <path d="M170 180 L342 180 L362 310 L150 310 Z" fill="#0e1d33" stroke="url(#neonCyan)" stroke-width="8" filter="url(#glow)" />
+  
+  <!-- Camera Lens Eye -->
+  <circle cx="256" cy="245" r="50" fill="#040810" stroke="#00f0ff" stroke-width="6" />
+  <circle cx="256" cy="245" r="30" fill="#00f0ff" opacity="0.8" filter="url(#glow)" />
+  <circle cx="245" cy="235" r="8" fill="#ffffff" />
+
+  <!-- Flash LED Indicator -->
+  <polygon points="256,130 268,155 252,155 264,175 244,175" fill="#ffb800" filter="url(#glow)" />
+
+  <!-- Bottom Tracks / Wheels -->
+  <rect x="120" y="325" width="272" height="35" rx="12" fill="#0a1220" stroke="#00ff88" stroke-width="4" />
+  <circle cx="155" cy="342" r="10" fill="#00ff88" />
+  <circle cx="205" cy="342" r="10" fill="#00ff88" />
+  <circle cx="256" cy="342" r="10" fill="#00ff88" />
+  <circle cx="307" cy="342" r="10" fill="#00ff88" />
+  <circle cx="357" cy="342" r="10" fill="#00ff88" />
+</svg>
