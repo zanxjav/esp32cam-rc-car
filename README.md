@@ -2,6 +2,9 @@
 
 Aplikasi Web Dashboard Real-time berbasis **Firebase Realtime Database** dan **ESP32-CAM MJPEG Video Stream** yang dirancang khusus untuk smartphone dalam orientasi landscape (posisi mendatar dengan dua jempol).
 
+🌐 **Live Web Dashboard (Siap Buka di HP):**  
+👉 **[https://zanxjav.github.io/esp32cam-rc-car/](https://zanxjav.github.io/esp32cam-rc-car/)**
+
 ---
 
 ## 📸 Tampilan Cockpit Dashboard
