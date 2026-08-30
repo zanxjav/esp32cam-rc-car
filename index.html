@@ -3,447 +3,319 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>ESP32-CAM RC Robot Cockpit Dashboard</title>
-  <meta name="description" content="Dashboard Web Controller & Monitor Real-time untuk ESP32-CAM RC Robot via Firebase Realtime Database">
+  <title>ESP32-CAM Controller</title>
+  <meta name="description" content="Dashboard Kontrol dan Monitor ESP32-CAM RC Robot">
   
   <!-- Mobile & PWA Optimization -->
-  <meta name="theme-color" content="#00f0ff">
+  <meta name="theme-color" content="#0f1117">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="RC Pilot">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="apple-touch-icon" href="icon.svg">
 
-  <!-- Google Fonts -->
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
-  <!-- Custom Stylesheet -->
+  <!-- Stylesheet -->
   <link rel="stylesheet" href="style.css">
   
-  <!-- Firebase SDK (Compat version for reliable standalone execution without bundler) -->
+  <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
 </head>
 <body>
 
-  <!-- PORTRAIT ROTATION WARNING OVERLAY -->
+  <!-- PORTRAIT ORIENTATION ALERT -->
   <div id="portraitWarning" class="portrait-overlay">
     <div class="rotate-card">
-      <div class="phone-icon-anim">
-        <i class="fa-solid fa-mobile-screen-button rotate-icon"></i>
+      <div class="rotate-icon-wrap">
+        <i class="fa-solid fa-mobile-screen-button"></i>
       </div>
-      <h2>PUTAR HP KE LANDSCAPE</h2>
-      <p>Dashboard kontrol cockpit ESP32-CAM dirancang khusus untuk layar mendatar (Landscape) demi kendali optimal dengan dua jempol.</p>
-      <button id="btnDismissWarning" class="btn-warning-dismiss">
-        <i class="fa-solid fa-expand"></i> Buka Mode Layar Penuh
-      </button>
+      <h3>Putar Perangkat ke Landscape</h3>
+      <p>Gunakan mode mendatar untuk kendali dua jempol yang lebih nyaman.</p>
+      <button id="btnDismissWarning" class="btn-dismiss">Lanjut Layar Penuh</button>
     </div>
   </div>
 
-  <!-- MAIN COCKPIT CONTAINER -->
-  <div class="cockpit-app" id="cockpitApp">
+  <!-- MAIN APP WRAPPER -->
+  <div class="app-container" id="cockpitApp">
     
-    <!-- TOP STATUS & TELEMETRY BAR -->
-    <header class="cockpit-header">
+    <!-- TOP MINIMAL BAR -->
+    <header class="app-header">
       <div class="header-left">
-        <div class="brand-badge">
-          <i class="fa-solid fa-robot pulse-icon"></i>
-          <span class="brand-title">RC-CAM <span class="brand-sub">PILOT v2.0</span></span>
+        <div class="status-indicator" id="connStatusPill">
+          <span class="dot offline" id="statusDot"></span>
+          <span class="status-label" id="statusText">Memulai...</span>
         </div>
-        <div class="status-pill" id="connStatusPill">
-          <span class="status-dot offline" id="statusDot"></span>
-          <span class="status-text" id="statusText">MEMULAI...</span>
+        <div class="telemetry-chip">
+          <span class="chip-label">IP:</span>
+          <span class="chip-val" id="teleIp">---.---.---.---</span>
+        </div>
+        <div class="telemetry-chip">
+          <span class="chip-label">Ping:</span>
+          <span class="chip-val" id="telePing">0 ms</span>
         </div>
       </div>
 
-      <div class="header-center-telemetry">
-        <div class="tele-item">
-          <span class="tele-label">ROBOT IP</span>
-          <span class="tele-val" id="teleIp">---.---.---.---</span>
-        </div>
-        <div class="tele-item">
-          <span class="tele-label">PING</span>
-          <span class="tele-val highlight-cyan" id="telePing">0 ms</span>
-        </div>
-        <div class="tele-item">
-          <span class="tele-label">SPEED</span>
-          <span class="tele-val highlight-amber" id="teleSpeed">180</span>
-        </div>
-        <div class="tele-item">
-          <span class="tele-label">GEAR</span>
-          <span class="tele-val highlight-green" id="teleGear">NORMAL</span>
-        </div>
-        <div class="tele-item">
-          <span class="tele-label">DIR</span>
-          <span class="tele-val" id="teleDirection">STOP</span>
-        </div>
+      <div class="header-center-info">
+        <span class="app-title">ESP32-CAM CONTROLLER</span>
       </div>
 
       <div class="header-right">
-        <button class="icon-btn" id="btnSoundToggle" title="Toggle Sound / Audio Effect">
+        <button class="nav-btn" id="btnSoundToggle" title="Audio">
           <i class="fa-solid fa-volume-high" id="soundIcon"></i>
         </button>
-        <button class="icon-btn" id="btnFullscreen" title="Layar Penuh">
+        <button class="nav-btn" id="btnFullscreen" title="Layar Penuh">
           <i class="fa-solid fa-expand"></i>
         </button>
-        <button class="icon-btn btn-settings" id="btnOpenSettings" title="Pengaturan Firebase & Kamera">
-          <i class="fa-solid fa-gear"></i>
+        <button class="nav-btn btn-settings-trigger" id="btnOpenSettings" title="Pengaturan">
+          <i class="fa-solid fa-sliders"></i>
         </button>
       </div>
     </header>
 
-    <!-- MAIN BODY GRID (LEFT: STEERING | CENTER: MONITOR & LIGHTS | RIGHT: THROTTLE) -->
-    <main class="cockpit-main">
+    <!-- MAIN DASHBOARD CONTENT -->
+    <main class="dashboard-body">
       
-      <!-- ================= LEFT ZONE: STEERING (KIRI / KANAN) ================= -->
-      <section class="control-zone zone-left" aria-label="Steering Controls">
-        <div class="zone-header">
-          <i class="fa-solid fa-arrows-left-right"></i>
-          <span>KEMUDI / STEERING</span>
-        </div>
-
-        <div class="steering-dpad">
-          <!-- LEFT BUTTON -->
-          <button class="dpad-btn btn-steer btn-left" id="btnLeft" data-dir="left" aria-label="Belok Kiri">
-            <div class="btn-inner">
-              <i class="fa-solid fa-caret-left"></i>
-              <span class="btn-label">KIRI</span>
-              <span class="key-badge">A / ◀</span>
-            </div>
-            <div class="press-glow"></div>
-          </button>
-
-          <!-- STEERING INDICATOR GAUGE -->
-          <div class="steering-center-gauge">
-            <div class="gauge-dial" id="steeringDial">
-              <div class="dial-pointer"></div>
-            </div>
-            <span class="dial-label" id="dialLabel">LURUS</span>
-          </div>
-
-          <!-- RIGHT BUTTON -->
-          <button class="dpad-btn btn-steer btn-right" id="btnRight" data-dir="right" aria-label="Belok Kanan">
-            <div class="btn-inner">
-              <i class="fa-solid fa-caret-right"></i>
-              <span class="btn-label">KANAN</span>
-              <span class="key-badge">D / ▶</span>
-            </div>
-            <div class="press-glow"></div>
-          </button>
-        </div>
-
-        <!-- SPEED PRESET GEAR SELECTOR -->
-        <div class="speed-gear-selector">
-          <span class="gear-title"><i class="fa-solid fa-gauge-high"></i> MODE KECEPATAN:</span>
-          <div class="gear-buttons">
-            <button class="gear-btn" data-speed="120" id="gearEco">ECO (120)</button>
-            <button class="gear-btn active" data-speed="180" id="gearNorm">NORMAL (180)</button>
-            <button class="gear-btn turbo" data-speed="255" id="gearTurbo">TURBO (255)</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- ================= CENTER ZONE: MONITOR & LIGHTS ================= -->
-      <section class="monitor-zone" aria-label="Camera Live Feed and Robot Aux Controls">
+      <!-- ================= SISI KIRI: KEMUDI (KIRI / KANAN) ================= -->
+      <section class="side-panel panel-left" aria-label="Steering">
+        <div class="panel-tag">KEMUDI</div>
         
-        <!-- CAMERA MONITOR SCREEN -->
-        <div class="camera-monitor-wrapper">
-          <div class="camera-monitor" id="cameraMonitor">
-            
-            <!-- Video / Stream Elements -->
-            <img id="cameraStream" class="camera-feed" alt="ESP32-CAM Stream" src="" crossorigin="anonymous">
-            <canvas id="cameraCanvas" class="camera-canvas"></canvas>
+        <div class="steering-group">
+          <!-- TOMBOL KIRI -->
+          <button class="ctrl-btn btn-steer" id="btnLeft" data-dir="left" aria-label="Kiri">
+            <i class="fa-solid fa-chevron-left"></i>
+            <span>KIRI</span>
+          </button>
 
-            <!-- Offline / Connecting Placeholder HUD -->
-            <div class="camera-placeholder" id="cameraPlaceholder">
-              <div class="hud-radar">
-                <div class="radar-sweep"></div>
-                <div class="radar-ring r1"></div>
-                <div class="radar-ring r2"></div>
-                <div class="radar-ring r3"></div>
-                <i class="fa-solid fa-video-slash radar-center-icon"></i>
-              </div>
-              <div class="placeholder-info">
-                <h4 id="streamStatusTitle">STREAM KAMERA OFF</h4>
-                <p id="streamStatusMsg">Menghubungkan ke IP ESP32-CAM atau aktifkan mode Simulasi di Pengaturan.</p>
-                <div class="stream-quick-actions">
-                  <button class="btn-mini" id="btnRetryStream"><i class="fa-solid fa-rotate-right"></i> Muat Ulang</button>
-                  <button class="btn-mini btn-mini-accent" id="btnToggleSim"><i class="fa-solid fa-vr-cardboard"></i> Mode Simulasi</button>
-                </div>
-              </div>
+          <!-- STEERING ANGLE PILL -->
+          <div class="steer-status-badge">
+            <span id="dialLabel">LURUS</span>
+          </div>
+
+          <!-- TOMBOL KANAN -->
+          <button class="ctrl-btn btn-steer" id="btnRight" data-dir="right" aria-label="Kanan">
+            <i class="fa-solid fa-chevron-right"></i>
+            <span>KANAN</span>
+          </button>
+        </div>
+
+        <!-- SPEED PRESETS -->
+        <div class="speed-presets">
+          <button class="preset-btn" data-speed="120" id="gearEco">ECO</button>
+          <button class="preset-btn active" data-speed="180" id="gearNorm">NORMAL</button>
+          <button class="preset-btn" data-speed="255" id="gearTurbo">TURBO</button>
+        </div>
+      </section>
+
+      <!-- ================= BAGIAN TENGAH: MONITOR & LAMPU ================= -->
+      <section class="center-panel" aria-label="Camera and Lights">
+        
+        <!-- CAMERA MONITOR -->
+        <div class="video-container">
+          <img id="cameraStream" class="video-feed" alt="Camera Stream" src="" crossorigin="anonymous">
+          <canvas id="cameraCanvas" class="video-canvas"></canvas>
+
+          <!-- PLACEHOLDER SAAT STREAM OFFLINE -->
+          <div class="video-placeholder" id="cameraPlaceholder">
+            <i class="fa-solid fa-video-slash placeholder-icon"></i>
+            <span id="streamStatusTitle">Kamera Belum Terhubung</span>
+            <p id="streamStatusMsg">Menunggu IP dari ESP32 atau gunakan mode simulasi.</p>
+            <div class="placeholder-actions">
+              <button class="btn-clean-sm" id="btnRetryStream"><i class="fa-solid fa-rotate-right"></i> Refresh</button>
+              <button class="btn-clean-sm btn-accent" id="btnToggleSim"><i class="fa-solid fa-laptop-code"></i> Simulasi</button>
             </div>
+          </div>
 
-            <!-- HUD OVERLAY ON VIDEO -->
-            <div class="hud-overlay" id="hudOverlay">
-              <div class="hud-corner top-left">
-                <span class="hud-tag"><i class="fa-solid fa-circle live-dot"></i> REC [LIVE]</span>
-                <span class="hud-tag" id="streamFps">FPS: 0</span>
-              </div>
-              <div class="hud-corner top-right">
-                <span class="hud-tag" id="hudRes">CIF 400x296</span>
-                <span class="hud-tag" id="hudMode">ESP32-CAM</span>
-              </div>
-              
-              <!-- Crosshair & Horizon line -->
-              <div class="hud-crosshair">
-                <div class="ch-line ch-horiz"></div>
-                <div class="ch-line ch-vert"></div>
-                <div class="ch-box"></div>
-                <div class="ch-angle" id="chAngle">0°</div>
-              </div>
-
-              <!-- Bottom HUD alerts -->
-              <div class="hud-bottom-bar">
-                <div class="hud-alert-item" id="hudFlashAlert"><i class="fa-solid fa-bolt"></i> FLASH: OFF</div>
-                <div class="hud-alert-item" id="hudAuxAlert"><i class="fa-solid fa-lightbulb"></i> LAMPU AUX: OFF</div>
-                <div class="hud-alert-item" id="hudStateAlert"><i class="fa-solid fa-compass"></i> STAT: READY</div>
-              </div>
+          <!-- MINIMAL HUD OVERLAY -->
+          <div class="video-hud" id="hudOverlay">
+            <div class="hud-top">
+              <span class="hud-pill" id="streamFps">FPS: 0</span>
+              <span class="hud-pill" id="hudStateAlert">STOP</span>
             </div>
+            <div class="hud-crosshair-minimal"></div>
+          </div>
 
-            <!-- Stream Overlay Controls -->
-            <div class="monitor-floating-tools">
-              <button class="tool-btn" id="btnSnapshot" title="Ambil Foto Snapshot">
-                <i class="fa-solid fa-camera"></i>
-              </button>
-              <button class="tool-btn" id="btnToggleHud" title="Toggle Tampilan HUD">
-                <i class="fa-solid fa-crosshairs"></i>
-              </button>
-            </div>
+          <!-- FLOATING MONITOR TOOLS -->
+          <div class="floating-tools">
+            <button class="tool-icon-btn" id="btnSnapshot" title="Ambil Foto">
+              <i class="fa-solid fa-camera"></i>
+            </button>
+            <button class="tool-icon-btn" id="btnToggleHud" title="Toggle HUD">
+              <i class="fa-solid fa-eye"></i>
+            </button>
           </div>
         </div>
 
-        <!-- CENTER BOTTOM CONTROLS: FLASH & LAMPU TAMBAHAN & SPEED SLIDER -->
-        <div class="center-action-deck">
+        <!-- CENTER CONTROLS: FLASH, LAMPU TAMBAHAN, SPEED SLIDER -->
+        <div class="center-controls">
           
-          <!-- LIGHT CONTROLS -->
-          <div class="light-control-group">
+          <!-- LIGHT & HORN BUTTONS -->
+          <div class="action-buttons-row">
             
-            <!-- FLASH ESP32 (GPIO 4) BUTTON -->
-            <button class="deck-btn btn-flash" id="btnFlashToggle" aria-label="Flash ESP32">
-              <div class="deck-btn-content">
-                <i class="fa-solid fa-bolt deck-icon"></i>
-                <div class="deck-btn-text">
-                  <span class="deck-title">FLASH ESP32</span>
-                  <span class="deck-sub" id="lblFlashState">GPIO 4 [MATI]</span>
-                </div>
+            <!-- FLASH ESP32 BUTTON -->
+            <button class="toggle-btn" id="btnFlashToggle">
+              <i class="fa-solid fa-bolt"></i>
+              <div class="toggle-info">
+                <span class="toggle-title">Flash ESP32</span>
+                <span class="toggle-state" id="lblFlashState">OFF</span>
               </div>
-              <div class="deck-indicator" id="indFlash"></div>
             </button>
 
-            <!-- LAMPU TAMBAHAN (AUXILIARY HEADLIGHT) BUTTON -->
-            <button class="deck-btn btn-aux-light" id="btnAuxLightToggle" aria-label="Lampu Tambahan">
-              <div class="deck-btn-content">
-                <i class="fa-solid fa-lightbulb deck-icon"></i>
-                <div class="deck-btn-text">
-                  <span class="deck-title">LAMPU TAMBAHAN</span>
-                  <span class="deck-sub" id="lblAuxState">HEADLIGHT [MATI]</span>
-                </div>
+            <!-- LAMPU TAMBAHAN BUTTON -->
+            <button class="toggle-btn" id="btnAuxLightToggle">
+              <i class="fa-solid fa-lightbulb"></i>
+              <div class="toggle-info">
+                <span class="toggle-title">Lampu Tambahan</span>
+                <span class="toggle-state" id="lblAuxState">OFF</span>
               </div>
-              <div class="deck-indicator" id="indAux"></div>
             </button>
 
-            <!-- KLAKSON / HORN BUTTON -->
-            <button class="deck-btn btn-horn" id="btnHorn" aria-label="Klakson Robot">
-              <div class="deck-btn-content">
-                <i class="fa-solid fa-bullhorn deck-icon"></i>
-                <div class="deck-btn-text">
-                  <span class="deck-title">KLAKSON</span>
-                  <span class="deck-sub">AUDIO BEEP</span>
-                </div>
+            <!-- KLAKSON BUTTON -->
+            <button class="toggle-btn btn-horn-clean" id="btnHorn">
+              <i class="fa-solid fa-bullhorn"></i>
+              <div class="toggle-info">
+                <span class="toggle-title">Klakson</span>
+                <span class="toggle-state">BEEP</span>
               </div>
             </button>
+
           </div>
 
-          <!-- DYNAMIC SPEED SLIDER WITH LIVE VALUE -->
-          <div class="speed-slider-container">
-            <div class="slider-header">
-              <label for="speedSlider"><i class="fa-solid fa-tachograph-digital"></i> PWM SPEED REGULATOR</label>
-              <span class="slider-display" id="sliderValDisplay">180 / 255 (70%)</span>
+          <!-- SLIDER KECEPATAN -->
+          <div class="speed-slider-bar">
+            <div class="slider-info">
+              <span>Kecepatan Motor</span>
+              <strong id="sliderValDisplay">180 / 255</strong>
             </div>
-            <div class="slider-track-wrap">
-              <span class="slider-bound">0</span>
-              <input type="range" min="0" max="255" value="180" id="speedSlider" class="cyber-slider">
-              <span class="slider-bound">255</span>
-            </div>
+            <input type="range" min="0" max="255" value="180" id="speedSlider" class="clean-range-slider">
           </div>
+
         </div>
 
       </section>
 
-      <!-- ================= RIGHT ZONE: THROTTLE (MAJU / MUNDUR & BRAKE) ================= -->
-      <section class="control-zone zone-right" aria-label="Drive Controls">
-        <div class="zone-header">
-          <i class="fa-solid fa-arrows-up-down"></i>
-          <span>GAS & REM / DRIVE</span>
-        </div>
-
-        <div class="throttle-pedals">
-          <!-- FORWARD BUTTON -->
-          <button class="dpad-btn btn-throttle btn-forward" id="btnForward" data-dir="forward" aria-label="Maju">
-            <div class="btn-inner">
-              <i class="fa-solid fa-caret-up"></i>
-              <span class="btn-label">MAJU</span>
-              <span class="key-badge">W / ▲</span>
-            </div>
-            <div class="press-glow"></div>
+      <!-- ================= SISI KANAN: GAS & REM (MAJU / MUNDUR) ================= -->
+      <section class="side-panel panel-right" aria-label="Throttle">
+        <div class="panel-tag">GAS & REM</div>
+        
+        <div class="throttle-group">
+          <!-- TOMBOL MAJU -->
+          <button class="ctrl-btn btn-throttle btn-forward" id="btnForward" data-dir="forward" aria-label="Maju">
+            <i class="fa-solid fa-chevron-up"></i>
+            <span>MAJU</span>
           </button>
 
-          <!-- EMERGENCY STOP / BRAKE -->
-          <button class="dpad-btn btn-emergency-brake" id="btnStop" data-dir="stop" aria-label="Rem Darurat">
-            <div class="btn-inner">
-              <i class="fa-solid fa-hand"></i>
-              <span class="btn-label">REM / STOP</span>
-              <span class="key-badge">SPACE</span>
-            </div>
+          <!-- TOMBOL STOP / REM -->
+          <button class="ctrl-btn btn-brake" id="btnStop" data-dir="stop" aria-label="Stop">
+            <i class="fa-solid fa-hand"></i>
+            <span>STOP</span>
           </button>
 
-          <!-- BACKWARD BUTTON -->
-          <button class="dpad-btn btn-throttle btn-backward" id="btnBackward" data-dir="backward" aria-label="Mundur">
-            <div class="btn-inner">
-              <i class="fa-solid fa-caret-down"></i>
-              <span class="btn-label">MUNDUR</span>
-              <span class="key-badge">S / ▼</span>
-            </div>
-            <div class="press-glow"></div>
+          <!-- TOMBOL MUNDUR -->
+          <button class="ctrl-btn btn-throttle btn-backward" id="btnBackward" data-dir="backward" aria-label="Mundur">
+            <i class="fa-solid fa-chevron-down"></i>
+            <span>MUNDUR</span>
           </button>
-        </div>
-
-        <!-- QUICK BRAKE / SAFETY STATUS -->
-        <div class="safety-status-card">
-          <div class="safety-icon"><i class="fa-solid fa-shield-halved"></i></div>
-          <div class="safety-info">
-            <span class="safety-title">FAILSAFE WATCHDOG</span>
-            <span class="safety-sub">AUTO-STOP JIKA LEPAS</span>
-          </div>
         </div>
       </section>
 
     </main>
 
-    <!-- BOTTOM STATUS FOOTER -->
-    <footer class="cockpit-footer">
-      <div class="footer-item">
-        <i class="fa-brands fa-google"></i>
-        <span>FIREBASE DB: <strong id="footDbStatus" class="highlight-amber">TERPUTUS</strong></span>
+    <!-- MINIMAL BOTTOM BAR -->
+    <footer class="app-footer">
+      <div class="footer-left">
+        <span>Status Database: <strong id="footDbStatus" class="status-highlight">Menghubungkan</strong></span>
+        <span class="footer-divider">•</span>
+        <span>Path: <code id="footPath">/robot/control</code></span>
       </div>
-      <div class="footer-item">
-        <i class="fa-solid fa-microchip"></i>
-        <span>PATH: <code id="footPath">/robot/control</code></span>
-      </div>
-      <div class="footer-item">
-        <i class="fa-solid fa-wifi"></i>
-        <span>ROBOT WIFI: <strong id="footWifiStatus">MENUNGGU...</strong></span>
-      </div>
-      <div class="footer-item" id="footerHint">
-        <i class="fa-solid fa-keyboard"></i>
-        <span>KONTROL: Sentuh & Tahan tombol / Gunakan Keyboard W/A/S/D</span>
+      <div class="footer-right">
+        <span>Failsafe: Auto-Stop Aktif</span>
       </div>
     </footer>
 
   </div>
 
-  <!-- ================= SETTINGS & FIREBASE CONFIG MODAL ================= -->
-  <div class="modal-backdrop" id="settingsModal">
-    <div class="modal-box">
-      <div class="modal-header">
-        <div class="modal-title">
-          <i class="fa-solid fa-sliders"></i>
-          <h3>PENGATURAN FIREBASE & KAMERA</h3>
-        </div>
-        <button class="modal-close-btn" id="btnCloseSettings"><i class="fa-solid fa-xmark"></i></button>
+  <!-- ================= MODAL PENGATURAN ================= -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-card-header">
+        <h4>Pengaturan Firebase & Kamera</h4>
+        <button class="btn-close-modal" id="btnCloseSettings"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
-      <div class="modal-body">
-        <div class="info-banner">
-          <i class="fa-solid fa-shield-check"></i>
-          <span>Pengaturan disimpan di browser HP Anda (LocalStorage). Anda bisa menggunakan Firebase baru secara aman tanpa mengganggu project lain.</span>
+      <div class="modal-card-body">
+        <div class="alert-info-box">
+          <i class="fa-solid fa-circle-info"></i>
+          <span>Pengaturan disimpan di browser HP Anda sehingga tidak mengganggu project Firebase lainnya.</span>
         </div>
 
         <form id="settingsForm" onsubmit="return false;">
-          
-          <h4 class="form-section-title"><i class="fa-solid fa-fire"></i> FIREBASE REALTIME DATABASE</h4>
-          
-          <div class="form-group">
+          <div class="input-group">
             <label for="cfgDatabaseUrl">Database URL (Realtime Database):</label>
-            <input type="text" id="cfgDatabaseUrl" placeholder="https://nama-project-rtdb.asia-southeast1.firebasedatabase.app" class="cyber-input">
-            <span class="input-hint">URL dari Firebase Realtime Database Anda (akhiri tanpa garis miring).</span>
+            <input type="text" id="cfgDatabaseUrl" placeholder="https://nama-project-rtdb.asia-southeast1.firebasedatabase.app" class="clean-input">
           </div>
 
-          <div class="form-grid-2">
-            <div class="form-group">
+          <div class="input-grid">
+            <div class="input-group">
               <label for="cfgApiKey">API Key:</label>
-              <input type="text" id="cfgApiKey" placeholder="AIzaSyAxPO-OEL2cnlQ..." class="cyber-input">
+              <input type="text" id="cfgApiKey" placeholder="AIzaSy..." class="clean-input">
             </div>
-            <div class="form-group">
+            <div class="input-group">
               <label for="cfgAuthDomain">Auth Domain (Opsional):</label>
-              <input type="text" id="cfgAuthDomain" placeholder="nama-project.firebaseapp.com" class="cyber-input">
+              <input type="text" id="cfgAuthDomain" placeholder="project.firebaseapp.com" class="clean-input">
             </div>
           </div>
 
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label for="cfgUserEmail">User Email (Email Auth):</label>
-              <input type="email" id="cfgUserEmail" placeholder="esp32@greenhouse.local" class="cyber-input">
+          <div class="input-grid">
+            <div class="input-group">
+              <label for="cfgUserEmail">Email Auth:</label>
+              <input type="email" id="cfgUserEmail" placeholder="esp32@greenhouse.local" class="clean-input">
             </div>
-            <div class="form-group">
-              <label for="cfgUserPass">User Password:</label>
-              <input type="password" id="cfgUserPass" placeholder="itera123" class="cyber-input">
+            <div class="input-group">
+              <label for="cfgUserPass">Password Auth:</label>
+              <input type="password" id="cfgUserPass" placeholder="itera123" class="clean-input">
             </div>
           </div>
 
-          <div class="form-group">
-            <label for="cfgRootPath">Root Firebase Database Path:</label>
-            <input type="text" id="cfgRootPath" value="/robot" placeholder="/robot" class="cyber-input">
-            <span class="input-hint">Gunakan path terpisah (misal: <code>/robot</code> atau <code>/robot_car_1</code>) agar terpisah dari project lain.</span>
+          <div class="input-group">
+            <label for="cfgRootPath">Root Path Firebase:</label>
+            <input type="text" id="cfgRootPath" value="/robot" placeholder="/robot" class="clean-input">
           </div>
 
-          <h4 class="form-section-title"><i class="fa-solid fa-camera-retro"></i> STREAM VIDEO ESP32-CAM</h4>
-
-          <div class="form-group">
-            <label for="cfgCameraUrl">URL Live Stream ESP32-CAM:</label>
-            <input type="text" id="cfgCameraUrl" placeholder="http://192.168.43.150:81/stream" class="cyber-input">
-            <span class="input-hint">Otomatis diperbarui jika ESP32 mengirim IP lokalnya ke Firebase. Atau masukkan IP manual jika Hotspot HP.</span>
+          <div class="input-group">
+            <label for="cfgCameraUrl">URL Stream Kamera ESP32:</label>
+            <input type="text" id="cfgCameraUrl" placeholder="http://192.168.43.150:81/stream" class="clean-input">
           </div>
 
-          <div class="https-tip-box">
-            <i class="fa-solid fa-circle-info"></i>
-            <span><strong>Tips GitHub Pages (HTTPS):</strong> Jika browser Chrome HP memblokir video HTTP dari IP ESP32, klik <strong>Ikon Setelan Situs / Gembok</strong> di address bar browser &rarr; <strong>Site settings</strong> &rarr; Izinkan <strong>Insecure content</strong> (Konten tidak aman).</span>
-          </div>
-
-          <div class="form-group-checkbox">
-            <label class="cyber-checkbox">
+          <div class="checkbox-group">
+            <label class="custom-checkbox">
               <input type="checkbox" id="cfgSimulateStream">
-              <span class="checkmark"></span>
-              <span class="checkbox-label">Aktifkan Simulator Kamera Virtual (Uji coba tanpa hardware kamera)</span>
+              <span class="box-mark"></span>
+              <span>Aktifkan Simulator Video Virtual</span>
             </label>
           </div>
 
-          <div class="modal-actions">
-            <button type="button" class="btn-secondary" id="btnResetDefaultSettings">
-              <i class="fa-solid fa-arrow-rotate-left"></i> Reset Default
-            </button>
-            <button type="button" class="btn-primary" id="btnSaveSettings">
-              <i class="fa-solid fa-floppy-disk"></i> Simpan & Hubungkan
-            </button>
+          <div class="modal-btn-row">
+            <button type="button" class="btn-clean-secondary" id="btnResetDefaultSettings">Reset Default</button>
+            <button type="button" class="btn-clean-primary" id="btnSaveSettings">Simpan Pengaturan</button>
           </div>
-
         </form>
       </div>
     </div>
   </div>
 
-  <!-- TOAST NOTIFICATION POPUP -->
-  <div class="toast-container" id="toastContainer"></div>
+  <!-- TOAST NOTIFICATIONS -->
+  <div class="toast-wrapper" id="toastContainer"></div>
 
-  <!-- APPLICATION JAVASCRIPT -->
+  <!-- JAVASCRIPT -->
   <script src="app.js"></script>
 </body>
 </html>

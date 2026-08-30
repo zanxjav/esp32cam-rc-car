@@ -1,10 +1,10 @@
 /**
- * ESP32-CAM RC ROBOT COCKPIT DASHBOARD - CONTROLLER ENGINE
- * Real-time Firebase RTDB, Dual-Hand Touchpad, Stream HUD, Audio Synth
+ * ESP32-CAM CONTROLLER - LIGHTWEIGHT ENGINE
+ * Clean, Simple, Modern Real-time Controller
  */
 
 // ============================================================
-// 1. CONFIGURATION & STATE MANAGEMENT
+// 1. CONFIG & STATE
 // ============================================================
 
 const DEFAULT_CONFIG = {
@@ -21,24 +21,19 @@ const DEFAULT_CONFIG = {
 
 let config = { ...DEFAULT_CONFIG };
 
-// Runtime state
 const state = {
   firebaseInitialized: false,
   dbConnected: false,
   robotOnline: false,
   robotIp: "",
   currentDirection: "stop",
-  targetDirection: "stop",
-  activePointers: new Map(), // pointerId -> direction
+  activePointers: new Map(),
   activeKeys: new Set(),
   speed: 180,
   flashLight: false,
   auxLight: false,
   soundMuted: false,
   simulatingVideo: false,
-  fps: 0,
-  pingMs: 0,
-  lastPingSent: 0,
   hudVisible: true
 };
 
@@ -47,48 +42,36 @@ const state = {
 // ============================================================
 
 const dom = {
-  // Status & Telemetry
-  connStatusPill: document.getElementById('connStatusPill'),
   statusDot: document.getElementById('statusDot'),
   statusText: document.getElementById('statusText'),
   teleIp: document.getElementById('teleIp'),
   telePing: document.getElementById('telePing'),
-  teleSpeed: document.getElementById('teleSpeed'),
-  teleGear: document.getElementById('teleGear'),
-  teleDirection: document.getElementById('teleDirection'),
   footDbStatus: document.getElementById('footDbStatus'),
   footPath: document.getElementById('footPath'),
-  footWifiStatus: document.getElementById('footWifiStatus'),
 
-  // Control Buttons - Steering (Left)
+  // Steering & Throttle
   btnLeft: document.getElementById('btnLeft'),
   btnRight: document.getElementById('btnRight'),
-  steeringDial: document.getElementById('steeringDial'),
   dialLabel: document.getElementById('dialLabel'),
-
-  // Control Buttons - Throttle (Right)
   btnForward: document.getElementById('btnForward'),
   btnBackward: document.getElementById('btnBackward'),
   btnStop: document.getElementById('btnStop'),
 
-  // Speed Controls
+  // Speed
   gearEco: document.getElementById('gearEco'),
   gearNorm: document.getElementById('gearNorm'),
   gearTurbo: document.getElementById('gearTurbo'),
   speedSlider: document.getElementById('speedSlider'),
   sliderValDisplay: document.getElementById('sliderValDisplay'),
 
-  // Light Controls & Horn
+  // Lights & Horn
   btnFlashToggle: document.getElementById('btnFlashToggle'),
   lblFlashState: document.getElementById('lblFlashState'),
-  indFlash: document.getElementById('indFlash'),
   btnAuxLightToggle: document.getElementById('btnAuxLightToggle'),
   lblAuxState: document.getElementById('lblAuxState'),
-  indAux: document.getElementById('indAux'),
   btnHorn: document.getElementById('btnHorn'),
 
-  // Camera & HUD
-  cameraMonitor: document.getElementById('cameraMonitor'),
+  // Camera Monitor
   cameraStream: document.getElementById('cameraStream'),
   cameraCanvas: document.getElementById('cameraCanvas'),
   cameraPlaceholder: document.getElementById('cameraPlaceholder'),
@@ -98,19 +81,15 @@ const dom = {
   btnToggleSim: document.getElementById('btnToggleSim'),
   hudOverlay: document.getElementById('hudOverlay'),
   streamFps: document.getElementById('streamFps'),
-  hudFlashAlert: document.getElementById('hudFlashAlert'),
-  hudAuxAlert: document.getElementById('hudAuxAlert'),
   hudStateAlert: document.getElementById('hudStateAlert'),
   btnSnapshot: document.getElementById('btnSnapshot'),
   btnToggleHud: document.getElementById('btnToggleHud'),
 
-  // Top Bar Actions
+  // Nav & Settings
   btnSoundToggle: document.getElementById('btnSoundToggle'),
   soundIcon: document.getElementById('soundIcon'),
   btnFullscreen: document.getElementById('btnFullscreen'),
   btnOpenSettings: document.getElementById('btnOpenSettings'),
-
-  // Settings Modal
   settingsModal: document.getElementById('settingsModal'),
   btnCloseSettings: document.getElementById('btnCloseSettings'),
   cfgDatabaseUrl: document.getElementById('cfgDatabaseUrl'),
@@ -124,14 +103,14 @@ const dom = {
   btnSaveSettings: document.getElementById('btnSaveSettings'),
   btnResetDefaultSettings: document.getElementById('btnResetDefaultSettings'),
 
-  // Portrait warning
+  // Warning & Toast
   portraitWarning: document.getElementById('portraitWarning'),
   btnDismissWarning: document.getElementById('btnDismissWarning'),
   toastContainer: document.getElementById('toastContainer')
 };
 
 // ============================================================
-// 3. SOUND SYNTHESIZER (WEB AUDIO API - ZERO EXTERNAL ASSETS)
+// 3. AUDIO & HAPTICS (CLEAN & SUBTLE)
 // ============================================================
 
 let audioCtx = null;
@@ -139,85 +118,31 @@ let audioCtx = null;
 function initAudio() {
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (AudioContextClass) {
-      audioCtx = new AudioContextClass();
-    }
+    if (AudioContextClass) audioCtx = new AudioContextClass();
   }
-  if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume();
-  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 }
 
-function playTone(freq, type = 'sine', duration = 0.1, gainVal = 0.15) {
+function playBeep(freq = 600, dur = 0.06, gain = 0.08) {
   if (state.soundMuted) return;
   try {
     initAudio();
     if (!audioCtx) return;
     const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = type;
+    const g = audioCtx.createGain();
     osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    g.gain.setValueAtTime(gain, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(g);
+    g.connect(audioCtx.destination);
     osc.start();
-    osc.stop(audioCtx.currentTime + duration);
-  } catch (e) {
-    console.warn("Audio play error", e);
-  }
-}
-
-function playHorn() {
-  if (state.soundMuted) return;
-  try {
-    initAudio();
-    if (!audioCtx) return;
-    const now = audioCtx.currentTime;
-    const osc1 = audioCtx.createOscillator();
-    const osc2 = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-
-    osc1.type = 'sawtooth';
-    osc1.frequency.setValueAtTime(420, now);
-    osc2.type = 'sawtooth';
-    osc2.frequency.setValueAtTime(520, now);
-
-    gain.gain.setValueAtTime(0.3, now);
-    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
-
-    osc1.connect(gain);
-    osc2.connect(gain);
-    gain.connect(audioCtx.destination);
-
-    osc1.start();
-    osc2.start();
-    osc1.stop(now + 0.45);
-    osc2.stop(now + 0.45);
+    osc.stop(audioCtx.currentTime + dur);
   } catch (e) {}
 }
 
-function playClickSound() {
-  playTone(880, 'sine', 0.04, 0.08);
-}
-
-function playDriveSound(dir) {
-  if (dir === 'stop') {
-    playTone(150, 'triangle', 0.08, 0.05);
-  } else if (dir === 'forward') {
-    playTone(320, 'sawtooth', 0.1, 0.1);
-  } else if (dir === 'backward') {
-    playTone(220, 'sawtooth', 0.1, 0.1);
-  } else {
-    playTone(400, 'square', 0.06, 0.06);
-  }
-}
-
-function triggerHaptic(duration = 25) {
+function triggerHaptic(duration = 20) {
   if ('vibrate' in navigator) {
-    try {
-      navigator.vibrate(duration);
-    } catch (e) {}
+    try { navigator.vibrate(duration); } catch (e) {}
   }
 }
 
@@ -227,16 +152,12 @@ function triggerHaptic(duration = 25) {
 
 function showToast(msg, type = 'info') {
   const toast = document.createElement('div');
-  toast.className = `toast-msg ${type}`;
-  let icon = 'fa-info-circle';
-  if (type === 'success') icon = 'fa-circle-check';
-  if (type === 'error') icon = 'fa-triangle-exclamation';
-  if (type === 'warning') icon = 'fa-circle-exclamation';
-  toast.innerHTML = `<i class="fa-solid ${icon}"></i> <span>${msg}</span>`;
+  toast.className = `clean-toast ${type}`;
+  toast.textContent = msg;
   dom.toastContainer.appendChild(toast);
   setTimeout(() => {
     if (toast.parentNode) toast.parentNode.removeChild(toast);
-  }, 2600);
+  }, 2500);
 }
 
 // ============================================================
@@ -246,16 +167,9 @@ function showToast(msg, type = 'info') {
 function loadConfig() {
   const saved = localStorage.getItem('esp32cam_robot_settings');
   if (saved) {
-    try {
-      config = { ...DEFAULT_CONFIG, ...JSON.parse(saved) };
-    } catch (e) {
-      config = { ...DEFAULT_CONFIG };
-    }
-  } else {
-    config = { ...DEFAULT_CONFIG };
+    try { config = { ...DEFAULT_CONFIG, ...JSON.parse(saved) }; } catch (e) { config = { ...DEFAULT_CONFIG }; }
   }
 
-  // Populate settings form fields
   dom.cfgDatabaseUrl.value = config.databaseUrl || "";
   dom.cfgApiKey.value = config.apiKey || "";
   dom.cfgAuthDomain.value = config.authDomain || "";
@@ -278,14 +192,12 @@ function saveConfigFromForm() {
   config.userPass = dom.cfgUserPass.value.trim();
   config.rootPath = dom.cfgRootPath.value.trim() || "/robot";
   if (!config.rootPath.startsWith("/")) config.rootPath = "/" + config.rootPath;
-  config.rootPath = config.rootPath.replace(/\/$/, "");
   config.cameraUrl = dom.cfgCameraUrl.value.trim();
   config.simulateStream = dom.cfgSimulateStream.checked;
 
   state.simulatingVideo = config.simulateStream;
-
   localStorage.setItem('esp32cam_robot_settings', JSON.stringify(config));
-  showToast("Pengaturan berhasil disimpan!", "success");
+  showToast("Pengaturan disimpan");
 
   dom.settingsModal.classList.remove('open');
   reconnectFirebase();
@@ -293,21 +205,19 @@ function saveConfigFromForm() {
 }
 
 // ============================================================
-// 6. FIREBASE REALTIME DATABASE ENGINE
+// 6. FIREBASE REALTIME DATABASE
 // ============================================================
 
 let firebaseApp = null;
 let firebaseDb = null;
 let firebaseAuth = null;
 let statusRef = null;
-let controlRef = null;
 let connectedRef = null;
 
 function initFirebase() {
   if (!config.databaseUrl) {
-    updateConnectionUI('unconfigured', 'URL DATABASE KOSONG (BUKA SETTINGS)');
-    dom.footDbStatus.textContent = 'BELUM DISET';
-    dom.footDbStatus.className = 'highlight-amber';
+    updateConnectionUI('warning', 'URL DB Belum Diisi');
+    dom.footDbStatus.textContent = 'Belum Diatur';
     return;
   }
 
@@ -318,19 +228,13 @@ function initFirebase() {
       authDomain: config.authDomain || undefined
     };
 
-    // If an instance exists with the same name, delete it first to avoid duplicate init
     if (firebase.apps.length > 0) {
-      firebase.app().delete().then(() => {
-        setupFirebaseApp(fbConfig);
-      }).catch(() => {
-        setupFirebaseApp(fbConfig);
-      });
+      firebase.app().delete().then(() => setupFirebaseApp(fbConfig)).catch(() => setupFirebaseApp(fbConfig));
     } else {
       setupFirebaseApp(fbConfig);
     }
   } catch (err) {
-    console.error("Firebase init error:", err);
-    updateConnectionUI('error', 'GAGAL INISIALISASI');
+    updateConnectionUI('offline', 'Error Koneksi');
     showToast("Error Firebase: " + err.message, "error");
   }
 }
@@ -343,50 +247,34 @@ function setupFirebaseApp(fbConfig) {
     state.firebaseInitialized = true;
 
     dom.footPath.textContent = `${config.rootPath}/control`;
-    dom.footDbStatus.textContent = 'MENGHUBUNGKAN...';
-    dom.footDbStatus.className = 'highlight-amber';
+    dom.footDbStatus.textContent = 'Menghubungkan...';
 
-    // Sign in
     if (config.userEmail && config.userPass) {
       firebaseAuth.signInWithEmailAndPassword(config.userEmail, config.userPass)
         .then(() => {
-          showToast("Autentikasi Firebase Berhasil!", "success");
+          showToast("Firebase Terhubung");
           listenToFirebase();
         })
-        .catch(err => {
-          console.warn("Auth failed, attempting anonymous / rule access:", err);
-          // Try anonymous or direct DB access
-          firebaseAuth.signInAnonymously()
-            .then(() => listenToFirebase())
-            .catch(() => listenToFirebase());
+        .catch(() => {
+          firebaseAuth.signInAnonymously().then(() => listenToFirebase()).catch(() => listenToFirebase());
         });
     } else {
       listenToFirebase();
     }
   } catch (e) {
-    console.error(e);
-    updateConnectionUI('error', 'FIREBASE ERROR');
+    updateConnectionUI('offline', 'Error Auth');
   }
 }
 
 function listenToFirebase() {
   if (!firebaseDb) return;
 
-  // Listen to local connection status
   connectedRef = firebaseDb.ref(".info/connected");
   connectedRef.on("value", (snap) => {
-    if (snap.val() === true) {
-      state.dbConnected = true;
-      dom.footDbStatus.textContent = 'ONLINE (RTDB)';
-      dom.footDbStatus.className = 'highlight-green';
-    } else {
-      state.dbConnected = false;
-      dom.footDbStatus.textContent = 'OFFLINE (MENUNGGU)';
-      dom.footDbStatus.className = 'highlight-red';
-    }
+    state.dbConnected = snap.val() === true;
+    dom.footDbStatus.textContent = state.dbConnected ? 'Online' : 'Offline';
   });
 
-  // Listen to Robot Status (/robot/status)
   statusRef = firebaseDb.ref(`${config.rootPath}/status`);
   statusRef.on("value", (snapshot) => {
     const data = snapshot.val();
@@ -395,39 +283,27 @@ function listenToFirebase() {
       state.robotIp = data.ip || "";
 
       dom.teleIp.textContent = state.robotIp || "192.168.x.x";
-      dom.footWifiStatus.textContent = state.robotOnline ? `TERHUBUNG (${state.robotIp})` : "TERPUTUS";
 
-      if (data.speed !== undefined) {
-        setSpeedUI(data.speed, false);
-      }
+      if (data.speed !== undefined) setSpeedUI(data.speed, false);
+      if (data.light !== undefined) setFlashLightUI(data.light === true || data.light === "true");
+      if (data.aux_light !== undefined) setAuxLightUI(data.aux_light === true || data.aux_light === "true");
 
-      if (data.light !== undefined) {
-        const isLight = (data.light === true || data.light === "true");
-        setFlashLightUI(isLight);
-      }
+      updateConnectionUI('online', 'Robot Terhubung');
 
-      if (data.aux_light !== undefined) {
-        const isAux = (data.aux_light === true || data.aux_light === "true");
-        setAuxLightUI(isAux);
-      }
-
-      updateConnectionUI('online', 'ROBOT TERHUBUNG');
-
-      // Auto update camera stream URL if camera URL is not manually set
       if (!config.cameraUrl && state.robotIp && !state.simulatingVideo) {
-        const autoStreamUrl = `http://${state.robotIp}:81/stream`;
-        dom.cameraStream.src = autoStreamUrl;
+        dom.cameraStream.src = `http://${state.robotIp}:81/stream`;
       }
-    } else {
-      updateConnectionUI('warning', 'STATUS KOSONG');
     }
-  }, (error) => {
-    console.error("Status read error:", error);
-    updateConnectionUI('error', 'PERMISSION / DB ERROR');
   });
 
-  // Ping calculation loop
-  startPingWatchdog();
+  // Ping calculation
+  setInterval(() => {
+    if (!state.dbConnected || !firebaseDb) return;
+    const start = Date.now();
+    firebaseDb.ref(`${config.rootPath}/_ping`).set(start).then(() => {
+      dom.telePing.textContent = `${Date.now() - start} ms`;
+    });
+  }, 4000);
 }
 
 function reconnectFirebase() {
@@ -438,68 +314,26 @@ function reconnectFirebase() {
 
 function updateConnectionUI(status, text) {
   dom.statusText.textContent = text;
-  dom.statusDot.className = 'status-dot ' + (
-    status === 'online' ? 'online' :
-    status === 'warning' ? 'warning' : 'offline'
-  );
-}
-
-// Watchdog & Ping calculation
-function startPingWatchdog() {
-  setInterval(() => {
-    if (!state.dbConnected || !firebaseDb) {
-      dom.telePing.textContent = '--- ms';
-      return;
-    }
-    const start = Date.now();
-    firebaseDb.ref(`${config.rootPath}/_ping`).set(start)
-      .then(() => {
-        const latency = Date.now() - start;
-        state.pingMs = latency;
-        dom.telePing.textContent = `${latency} ms`;
-        if (latency > 300) {
-          dom.telePing.className = 'tele-val highlight-amber';
-        } else {
-          dom.telePing.className = 'tele-val highlight-cyan';
-        }
-      })
-      .catch(() => {
-        dom.telePing.textContent = 'ERR';
-      });
-  }, 3500);
+  dom.statusDot.className = 'dot ' + status;
 }
 
 // ============================================================
-// 7. ROBOT CONTROL TRANSMITTER (FAILSAFE & RATE-LIMITED)
+// 7. CONTROLLER TRANSMITTER
 // ============================================================
-
-let lastCommandTime = 0;
-let pendingCommandTimer = null;
 
 function sendDirectionToFirebase(dir) {
   if (state.currentDirection === dir) return;
   state.currentDirection = dir;
   updateDirectionUI(dir);
-  playDriveSound(dir);
+  playBeep(dir === 'stop' ? 200 : 500, 0.05, 0.05);
 
-  if (!firebaseDb) {
-    console.warn("DB not ready. Command locally simulated:", dir);
-    return;
-  }
-
-  const now = Date.now();
-  const dirRef = firebaseDb.ref(`${config.rootPath}/control/direction`);
-
-  // Direct write
-  dirRef.set(dir).catch(err => {
-    console.error("Failed to write direction:", err);
-  });
+  if (!firebaseDb) return;
+  firebaseDb.ref(`${config.rootPath}/control/direction`).set(dir).catch(() => {});
 }
 
 function sendSpeedToFirebase(spd) {
   state.speed = spd;
   setSpeedUI(spd, false);
-
   if (!firebaseDb) return;
   firebaseDb.ref(`${config.rootPath}/control/speed`).set(spd);
 }
@@ -507,7 +341,6 @@ function sendSpeedToFirebase(spd) {
 function sendFlashLightToFirebase(stateVal) {
   state.flashLight = stateVal;
   setFlashLightUI(stateVal);
-
   if (!firebaseDb) return;
   firebaseDb.ref(`${config.rootPath}/control/light`).set(stateVal ? "true" : "false");
 }
@@ -515,129 +348,67 @@ function sendFlashLightToFirebase(stateVal) {
 function sendAuxLightToFirebase(stateVal) {
   state.auxLight = stateVal;
   setAuxLightUI(stateVal);
-
   if (!firebaseDb) return;
   firebaseDb.ref(`${config.rootPath}/control/aux_light`).set(stateVal ? "true" : "false");
 }
 
 // ============================================================
-// 8. UI UPDATERS (GAUGES, HUD, LIGHTS, DIRECTION)
+// 8. UI UPDATERS
 // ============================================================
 
 function updateDirectionUI(dir) {
-  dom.teleDirection.textContent = dir.toUpperCase();
+  [dom.btnLeft, dom.btnRight, dom.btnForward, dom.btnBackward, dom.btnStop].forEach(b => b.classList.remove('active'));
 
-  // Reset active classes on all dpad buttons
-  [dom.btnLeft, dom.btnRight, dom.btnForward, dom.btnBackward, dom.btnStop].forEach(btn => {
-    btn.classList.remove('active');
-  });
-
-  // Highlight active
   if (dir === 'left') {
     dom.btnLeft.classList.add('active');
-    dom.steeringDial.style.transform = 'rotate(-35deg)';
     dom.dialLabel.textContent = 'KIRI';
-    dom.dialLabel.style.color = 'var(--neon-cyan)';
-    document.getElementById('chAngle').textContent = '-30°';
   } else if (dir === 'right') {
     dom.btnRight.classList.add('active');
-    dom.steeringDial.style.transform = 'rotate(35deg)';
     dom.dialLabel.textContent = 'KANAN';
-    dom.dialLabel.style.color = 'var(--neon-cyan)';
-    document.getElementById('chAngle').textContent = '+30°';
   } else if (dir === 'forward') {
     dom.btnForward.classList.add('active');
-    dom.steeringDial.style.transform = 'rotate(0deg)';
     dom.dialLabel.textContent = 'LURUS';
-    dom.dialLabel.style.color = 'var(--neon-green)';
-    document.getElementById('chAngle').textContent = '0°';
   } else if (dir === 'backward') {
     dom.btnBackward.classList.add('active');
-    dom.steeringDial.style.transform = 'rotate(0deg)';
     dom.dialLabel.textContent = 'MUNDUR';
-    dom.dialLabel.style.color = 'var(--neon-amber)';
-    document.getElementById('chAngle').textContent = '0°';
   } else {
     dom.btnStop.classList.add('active');
-    dom.steeringDial.style.transform = 'rotate(0deg)';
     dom.dialLabel.textContent = 'STOP';
-    dom.dialLabel.style.color = 'var(--text-dim)';
-    document.getElementById('chAngle').textContent = '0°';
-    setTimeout(() => dom.btnStop.classList.remove('active'), 250);
+    setTimeout(() => dom.btnStop.classList.remove('active'), 200);
   }
 
-  dom.hudStateAlert.innerHTML = `<i class="fa-solid fa-compass"></i> STAT: ${dir.toUpperCase()}`;
+  dom.hudStateAlert.textContent = dir.toUpperCase();
 }
 
 function setSpeedUI(spd, updateSlider = true) {
   state.speed = spd;
-  dom.teleSpeed.textContent = spd;
-  const pct = Math.round((spd / 255) * 100);
-  dom.sliderValDisplay.textContent = `${spd} / 255 (${pct}%)`;
+  dom.sliderValDisplay.textContent = `${spd} / 255`;
+  if (updateSlider) dom.speedSlider.value = spd;
 
-  if (updateSlider) {
-    dom.speedSlider.value = spd;
-  }
-
-  // Update Gear badges
   [dom.gearEco, dom.gearNorm, dom.gearTurbo].forEach(b => b.classList.remove('active'));
-  if (spd <= 130) {
-    dom.gearEco.classList.add('active');
-    dom.teleGear.textContent = 'ECO';
-    dom.teleGear.className = 'tele-val highlight-green';
-  } else if (spd >= 220) {
-    dom.gearTurbo.classList.add('active');
-    dom.teleGear.textContent = 'TURBO';
-    dom.teleGear.className = 'tele-val highlight-red';
-  } else {
-    dom.gearNorm.classList.add('active');
-    dom.teleGear.textContent = 'NORMAL';
-    dom.teleGear.className = 'tele-val highlight-amber';
-  }
+  if (spd <= 130) dom.gearEco.classList.add('active');
+  else if (spd >= 220) dom.gearTurbo.classList.add('active');
+  else dom.gearNorm.classList.add('active');
 }
 
 function setFlashLightUI(isOn) {
   state.flashLight = isOn;
-  if (isOn) {
-    dom.btnFlashToggle.classList.add('active');
-    dom.lblFlashState.textContent = 'GPIO 4 [MENYALA]';
-    dom.hudFlashAlert.classList.add('active-flash');
-    dom.hudFlashAlert.innerHTML = '<i class="fa-solid fa-bolt"></i> FLASH: ON';
-  } else {
-    dom.btnFlashToggle.classList.remove('active');
-    dom.lblFlashState.textContent = 'GPIO 4 [MATI]';
-    dom.hudFlashAlert.classList.remove('active-flash');
-    dom.hudFlashAlert.innerHTML = '<i class="fa-solid fa-bolt"></i> FLASH: OFF';
-  }
+  dom.btnFlashToggle.classList.toggle('active', isOn);
+  dom.lblFlashState.textContent = isOn ? 'ON' : 'OFF';
 }
 
 function setAuxLightUI(isOn) {
   state.auxLight = isOn;
-  if (isOn) {
-    dom.btnAuxLightToggle.classList.add('active');
-    dom.lblAuxState.textContent = 'HEADLIGHT [MENYALA]';
-    dom.hudAuxAlert.classList.add('active-aux');
-    dom.hudAuxAlert.innerHTML = '<i class="fa-solid fa-lightbulb"></i> LAMPU AUX: ON';
-  } else {
-    dom.btnAuxLightToggle.classList.remove('active');
-    dom.lblAuxState.textContent = 'HEADLIGHT [MATI]';
-    dom.hudAuxAlert.classList.remove('active-aux');
-    dom.hudAuxAlert.innerHTML = '<i class="fa-solid fa-lightbulb"></i> LAMPU AUX: OFF';
-  }
+  dom.btnAuxLightToggle.classList.toggle('active', isOn);
+  dom.lblAuxState.textContent = isOn ? 'ON' : 'OFF';
 }
 
 function updateSoundIcon() {
-  if (state.soundMuted) {
-    dom.soundIcon.className = 'fa-solid fa-volume-xmark';
-    dom.btnSoundToggle.title = 'Suara Dimatikan (Muted)';
-  } else {
-    dom.soundIcon.className = 'fa-solid fa-volume-high';
-    dom.btnSoundToggle.title = 'Suara Aktif';
-  }
+  dom.soundIcon.className = state.soundMuted ? 'fa-solid fa-volume-xmark' : 'fa-solid fa-volume-high';
 }
 
 // ============================================================
-// 9. DUAL-HAND TOUCH & KEYBOARD CONTROLLER LOGIC
+// 9. MULTI-TOUCH CONTROLLER
 // ============================================================
 
 function evaluateActiveDirection() {
@@ -649,19 +420,15 @@ function evaluateActiveDirection() {
     sendDirectionToFirebase("stop");
     return;
   }
-
-  // Prioritize latest pressed command
-  const lastDir = allActive[allActive.length - 1];
-  sendDirectionToFirebase(lastDir);
+  sendDirectionToFirebase(allActive[allActive.length - 1]);
 }
 
-function bindHoldControl(buttonElement, direction) {
-  // Pointer Events (Unified touch & mouse)
-  buttonElement.addEventListener('pointerdown', (e) => {
+function bindHoldControl(btn, direction) {
+  btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     initAudio();
-    triggerHaptic(30);
-    buttonElement.setPointerCapture(e.pointerId);
+    triggerHaptic(25);
+    btn.setPointerCapture(e.pointerId);
     state.activePointers.set(e.pointerId, direction);
     evaluateActiveDirection();
   });
@@ -673,130 +440,77 @@ function bindHoldControl(buttonElement, direction) {
     }
   };
 
-  buttonElement.addEventListener('pointerup', releaseHandler);
-  buttonElement.addEventListener('pointercancel', releaseHandler);
-  buttonElement.addEventListener('lostpointercapture', releaseHandler);
+  btn.addEventListener('pointerup', releaseHandler);
+  btn.addEventListener('pointercancel', releaseHandler);
+  btn.addEventListener('lostpointercapture', releaseHandler);
 }
 
-function setupControlListeners() {
-  // Bind left steering & right throttle
+function setupControls() {
   bindHoldControl(dom.btnLeft, 'left');
   bindHoldControl(dom.btnRight, 'right');
   bindHoldControl(dom.btnForward, 'forward');
   bindHoldControl(dom.btnBackward, 'backward');
 
-  // Emergency brake button (tap to stop immediately)
   dom.btnStop.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    initAudio();
-    triggerHaptic(50);
+    triggerHaptic(40);
     state.activePointers.clear();
     state.activeKeys.clear();
     sendDirectionToFirebase('stop');
   });
 
-  // Global window blur / release failsafe
   window.addEventListener('blur', () => {
     state.activePointers.clear();
     state.activeKeys.clear();
     sendDirectionToFirebase('stop');
   });
 
-  // Speed Presets
-  dom.gearEco.addEventListener('click', () => {
-    initAudio();
-    playClickSound();
-    triggerHaptic(20);
-    sendSpeedToFirebase(120);
-  });
-  dom.gearNorm.addEventListener('click', () => {
-    initAudio();
-    playClickSound();
-    triggerHaptic(20);
-    sendSpeedToFirebase(180);
-  });
-  dom.gearTurbo.addEventListener('click', () => {
-    initAudio();
-    playClickSound();
-    triggerHaptic(35);
-    sendSpeedToFirebase(255);
-  });
+  // Speed presets
+  dom.gearEco.addEventListener('click', () => { triggerHaptic(15); sendSpeedToFirebase(120); });
+  dom.gearNorm.addEventListener('click', () => { triggerHaptic(15); sendSpeedToFirebase(180); });
+  dom.gearTurbo.addEventListener('click', () => { triggerHaptic(25); sendSpeedToFirebase(255); });
 
-  // Speed Slider
-  dom.speedSlider.addEventListener('input', (e) => {
-    const val = parseInt(e.target.value, 10);
-    setSpeedUI(val, false);
-  });
-  dom.speedSlider.addEventListener('change', (e) => {
-    const val = parseInt(e.target.value, 10);
-    sendSpeedToFirebase(val);
-  });
+  // Speed slider
+  dom.speedSlider.addEventListener('input', (e) => setSpeedUI(parseInt(e.target.value, 10), false));
+  dom.speedSlider.addEventListener('change', (e) => sendSpeedToFirebase(parseInt(e.target.value, 10)));
 
-  // Flash Light Toggle (GPIO 4)
+  // Toggles
   dom.btnFlashToggle.addEventListener('click', () => {
-    initAudio();
-    playTone(600, 'sine', 0.08, 0.1);
-    triggerHaptic(25);
+    triggerHaptic(20);
     sendFlashLightToFirebase(!state.flashLight);
   });
-
-  // Aux Light Toggle
   dom.btnAuxLightToggle.addEventListener('click', () => {
-    initAudio();
-    playTone(750, 'sine', 0.08, 0.1);
-    triggerHaptic(25);
+    triggerHaptic(20);
     sendAuxLightToFirebase(!state.auxLight);
   });
 
-  // Horn Button
+  // Horn
   dom.btnHorn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    triggerHaptic(60);
-    playHorn();
-    // Also write to Firebase horn if path exists
-    if (firebaseDb) {
-      firebaseDb.ref(`${config.rootPath}/control/horn`).set("true");
-    }
+    triggerHaptic(50);
+    playBeep(440, 0.2, 0.2);
+    if (firebaseDb) firebaseDb.ref(`${config.rootPath}/control/horn`).set("true");
   });
   dom.btnHorn.addEventListener('pointerup', () => {
-    if (firebaseDb) {
-      firebaseDb.ref(`${config.rootPath}/control/horn`).set("false");
-    }
+    if (firebaseDb) firebaseDb.ref(`${config.rootPath}/control/horn`).set("false");
   });
 
-  // Keyboard Controller (WASD / Arrows / Hotkeys)
+  // Keyboard hotkeys
   const keyMap = {
     'KeyW': 'forward', 'ArrowUp': 'forward',
     'KeyS': 'backward', 'ArrowDown': 'backward',
     'KeyA': 'left', 'ArrowLeft': 'left',
-    'KeyD': 'right', 'ArrowRight': 'right',
+    'KeyD': 'right', 'ArrowRight': 'right'
   };
 
   window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-
+    if (e.target.tagName === 'INPUT') return;
     if (e.code === 'Space') {
       e.preventDefault();
       state.activeKeys.clear();
       sendDirectionToFirebase('stop');
       return;
     }
-
-    if (e.code === 'KeyF') {
-      sendFlashLightToFirebase(!state.flashLight);
-      return;
-    }
-
-    if (e.code === 'KeyL') {
-      sendAuxLightToFirebase(!state.auxLight);
-      return;
-    }
-
-    if (e.code === 'KeyH') {
-      playHorn();
-      return;
-    }
-
     if (keyMap[e.code]) {
       e.preventDefault();
       initAudio();
@@ -815,12 +529,11 @@ function setupControlListeners() {
 }
 
 // ============================================================
-// 10. VIDEO STREAM & CYBERNETIC SIMULATOR ENGINE
+// 10. STREAM & SIMULATOR
 // ============================================================
 
-let simAnimationFrame = null;
-let simAngle = 0;
-let simSpeedOffset = 0;
+let simAnim = null;
+let roadOffset = 0;
 
 function setupCameraStream() {
   const streamUrl = config.cameraUrl || (state.robotIp ? `http://${state.robotIp}:81/stream` : "");
@@ -839,26 +552,23 @@ function setupCameraStream() {
   if (!streamUrl) {
     dom.cameraStream.style.display = 'none';
     dom.cameraPlaceholder.style.display = 'flex';
-    dom.streamStatusTitle.textContent = 'STREAM BELUM DIHUBUNGKAN';
-    dom.streamStatusMsg.textContent = 'Menunggu IP ESP32 dari Firebase atau masukkan URL stream manual di Pengaturan.';
+    dom.streamStatusTitle.textContent = 'Kamera Belum Terhubung';
+    dom.streamStatusMsg.textContent = 'Menunggu IP ESP32 atau aktifkan mode simulasi.';
     return;
   }
 
   dom.cameraStream.style.display = 'block';
   dom.cameraPlaceholder.style.display = 'none';
-
   dom.cameraStream.onload = () => {
     dom.cameraPlaceholder.style.display = 'none';
-    dom.streamFps.textContent = 'FPS: ~25';
+    dom.streamFps.textContent = 'FPS: 25';
   };
-
   dom.cameraStream.onerror = () => {
     dom.cameraStream.style.display = 'none';
     dom.cameraPlaceholder.style.display = 'flex';
-    dom.streamStatusTitle.textContent = 'STREAM TERPUTUS';
-    dom.streamStatusMsg.textContent = `Gagal memuat ${streamUrl}. Pastikan HP & ESP32-CAM berada di 1 jaringan WiFi/Hotspot yang sama.`;
+    dom.streamStatusTitle.textContent = 'Stream Terputus';
+    dom.streamStatusMsg.textContent = `Gagal memuat ${streamUrl}. Pastikan berada di 1 jaringan WiFi yang sama.`;
   };
-
   dom.cameraStream.src = streamUrl;
 }
 
@@ -867,243 +577,136 @@ function startCameraSimulation() {
   const ctx = canvas.getContext('2d');
 
   function resize() {
-    canvas.width = canvas.clientWidth || 480;
-    canvas.height = canvas.clientHeight || 320;
+    canvas.width = canvas.clientWidth || 400;
+    canvas.height = canvas.clientHeight || 250;
   }
   resize();
 
-  let frameCount = 0;
-  let lastFpsCheck = Date.now();
-
-  function renderSim() {
-    simAnimationFrame = requestAnimationFrame(renderSim);
-
+  function draw() {
+    simAnim = requestAnimationFrame(draw);
     const w = canvas.width;
     const h = canvas.height;
 
-    // Background Cyber Matrix
-    ctx.fillStyle = '#050a14';
+    ctx.fillStyle = '#111827';
     ctx.fillRect(0, 0, w, h);
 
-    // Horizon line tilt based on steering
-    let tilt = 0;
-    if (state.currentDirection === 'left') tilt = -0.15;
-    if (state.currentDirection === 'right') tilt = 0.15;
+    if (state.currentDirection === 'forward') roadOffset = (roadOffset + 3) % 20;
+    if (state.currentDirection === 'backward') roadOffset = (roadOffset - 3 + 20) % 20;
 
-    ctx.save();
-    ctx.translate(w / 2, h / 2);
-    ctx.rotate(tilt);
-    ctx.translate(-w / 2, -h / 2);
-
-    // Sky / Horizon gradient
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#0c1a30');
-    grad.addColorStop(0.5, '#050a14');
-    grad.addColorStop(1, '#020408');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Horizon glowing line
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.4)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(0, h * 0.52);
-    ctx.lineTo(w, h * 0.52);
-    ctx.stroke();
-
-    // Perspective Road Grid
-    if (state.currentDirection === 'forward') simSpeedOffset = (simSpeedOffset + 4) % 40;
-    if (state.currentDirection === 'backward') simSpeedOffset = (simSpeedOffset - 4 + 40) % 40;
-
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
+    // Grid lines
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.2)';
     ctx.lineWidth = 1;
-    const vanishX = w / 2;
-    const vanishY = h * 0.52;
-
-    // Road side bounds
     ctx.beginPath();
-    ctx.moveTo(vanishX - 30, vanishY);
+    ctx.moveTo(w/2, h/2);
     ctx.lineTo(0, h);
-    ctx.moveTo(vanishX + 30, vanishY);
+    ctx.moveTo(w/2, h/2);
     ctx.lineTo(w, h);
     ctx.stroke();
 
-    // Horizontal speed bars
-    for (let y = vanishY + 5; y < h; y += 14) {
-      const dynamicY = y + (simSpeedOffset * (y - vanishY) / (h - vanishY));
-      if (dynamicY < h) {
+    for (let y = h/2; y < h; y += 10) {
+      const dy = y + (roadOffset * (y - h/2) / (h/2));
+      if (dy < h) {
         ctx.beginPath();
-        ctx.moveTo(0, dynamicY);
-        ctx.lineTo(w, dynamicY);
+        ctx.moveTo(0, dy);
+        ctx.lineTo(w, dy);
         ctx.stroke();
       }
     }
 
-    // Flash light effect on canvas
-    if (state.flashLight) {
-      const flashGrad = ctx.createRadialGradient(w/2, h/2, 20, w/2, h/2, w/2);
-      flashGrad.addColorStop(0, 'rgba(255, 240, 180, 0.35)');
-      flashGrad.addColorStop(1, 'transparent');
-      ctx.fillStyle = flashGrad;
-      ctx.fillRect(0, 0, w, h);
-    }
-
-    // Aux headlight beam on road
-    if (state.auxLight) {
-      const auxGrad = ctx.createRadialGradient(w/2, h*0.7, 10, w/2, h*0.7, w*0.4);
-      auxGrad.addColorStop(0, 'rgba(0, 240, 255, 0.35)');
-      auxGrad.addColorStop(1, 'transparent');
-      ctx.fillStyle = auxGrad;
-      ctx.fillRect(0, 0, w, h);
-    }
-
-    ctx.restore();
-
-    // FPS counter calculation
-    frameCount++;
-    const now = Date.now();
-    if (now - lastFpsCheck >= 1000) {
-      state.fps = frameCount;
-      dom.streamFps.textContent = `FPS: ${frameCount} (SIM)`;
-      frameCount = 0;
-      lastFpsCheck = now;
-    }
+    dom.streamFps.textContent = 'SIMULATOR';
   }
-
-  renderSim();
+  draw();
 }
 
 function stopCameraSimulation() {
-  if (simAnimationFrame) {
-    cancelAnimationFrame(simAnimationFrame);
-    simAnimationFrame = null;
+  if (simAnim) {
+    cancelAnimationFrame(simAnim);
+    simAnim = null;
   }
 }
 
-// Snapshot Capture
+// Snapshot
 function takeSnapshot() {
-  triggerHaptic(40);
-  playTone(1200, 'sine', 0.1, 0.2);
+  triggerHaptic(30);
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = 640;
+  canvas.height = 480;
 
-  const snapshotCanvas = document.createElement('canvas');
-  const sCtx = snapshotCanvas.getContext('2d');
-  snapshotCanvas.width = 640;
-  snapshotCanvas.height = 480;
-
-  if (state.simulatingVideo || dom.cameraCanvas.style.display === 'block') {
-    sCtx.drawImage(dom.cameraCanvas, 0, 0, snapshotCanvas.width, snapshotCanvas.height);
-  } else if (dom.cameraStream && dom.cameraStream.complete && dom.cameraStream.naturalWidth > 0) {
-    try {
-      sCtx.drawImage(dom.cameraStream, 0, 0, snapshotCanvas.width, snapshotCanvas.height);
-    } catch (e) {
-      // CORS block, fallback banner
-      sCtx.fillStyle = '#060c18';
-      sCtx.fillRect(0, 0, 640, 480);
-      sCtx.fillStyle = '#00f0ff';
-      sCtx.font = '20px Orbitron';
-      sCtx.fillText('ESP32-CAM SNAPSHOT CAPTURED', 120, 240);
-    }
+  if (state.simulatingVideo) {
+    ctx.drawImage(dom.cameraCanvas, 0, 0, 640, 480);
+  } else if (dom.cameraStream && dom.cameraStream.naturalWidth > 0) {
+    try { ctx.drawImage(dom.cameraStream, 0, 0, 640, 480); } catch (e) {}
   }
 
-  // Download snapshot
-  const link = document.createElement('a');
-  link.download = `esp32cam_snap_${Date.now()}.png`;
-  link.href = snapshotCanvas.toDataURL('image/png');
-  link.click();
-  showToast("Foto snapshot berhasil disimpan!", "success");
+  const a = document.createElement('a');
+  a.download = `snap_${Date.now()}.png`;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+  showToast("Foto berhasil disimpan");
 }
 
 // ============================================================
-// 11. MODAL & APP UTILITIES
+// 11. MODAL & APP INIT
 // ============================================================
 
-function setupAppModalsAndActions() {
-  // Open Settings
+function setupModals() {
   dom.btnOpenSettings.addEventListener('click', () => {
     initAudio();
-    playClickSound();
     dom.settingsModal.classList.add('open');
   });
 
-  // Close Settings
   dom.btnCloseSettings.addEventListener('click', () => {
     dom.settingsModal.classList.remove('open');
   });
 
-  // Save Settings
-  dom.btnSaveSettings.addEventListener('click', () => {
-    saveConfigFromForm();
-  });
+  dom.btnSaveSettings.addEventListener('click', saveConfigFromForm);
 
-  // Reset Settings
   dom.btnResetDefaultSettings.addEventListener('click', () => {
-    if (confirm("Reset konfigurasi ke default?")) {
+    if (confirm("Reset ke pengaturan awal?")) {
       config = { ...DEFAULT_CONFIG };
       localStorage.removeItem('esp32cam_robot_settings');
       loadConfig();
-      showToast("Pengaturan dikembalikan ke default", "info");
+      showToast("Pengaturan direset");
     }
   });
 
-  // Stream Actions
-  dom.btnRetryStream.addEventListener('click', () => {
-    setupCameraStream();
-    showToast("Memuat ulang stream kamera...", "info");
-  });
-
+  dom.btnRetryStream.addEventListener('click', setupCameraStream);
   dom.btnToggleSim.addEventListener('click', () => {
     config.simulateStream = !config.simulateStream;
     dom.cfgSimulateStream.checked = config.simulateStream;
     state.simulatingVideo = config.simulateStream;
     localStorage.setItem('esp32cam_robot_settings', JSON.stringify(config));
     setupCameraStream();
-    showToast(state.simulatingVideo ? "Mode Simulasi Aktif" : "Mode Simulasi Nonaktif", "info");
   });
 
-  // Snapshot & HUD
   dom.btnSnapshot.addEventListener('click', takeSnapshot);
   dom.btnToggleHud.addEventListener('click', () => {
     state.hudVisible = !state.hudVisible;
     dom.hudOverlay.style.display = state.hudVisible ? 'flex' : 'none';
   });
 
-  // Sound Toggle
   dom.btnSoundToggle.addEventListener('click', () => {
     state.soundMuted = !state.soundMuted;
     config.soundEnabled = !state.soundMuted;
     localStorage.setItem('esp32cam_robot_settings', JSON.stringify(config));
     updateSoundIcon();
-    if (!state.soundMuted) playTone(550, 'sine', 0.1, 0.1);
   });
 
-  // Fullscreen Toggle
   dom.btnFullscreen.addEventListener('click', () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-    } else {
-      document.exitFullscreen().catch(() => {});
-    }
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    else document.exitFullscreen().catch(() => {});
   });
 
-  // Portrait warning dismiss
   dom.btnDismissWarning.addEventListener('click', () => {
     dom.portraitWarning.style.display = 'none';
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-    }
   });
 }
 
-// ============================================================
-// 12. INITIALIZATION ENTRY POINT
-// ============================================================
-
 window.addEventListener('DOMContentLoaded', () => {
   loadConfig();
-  setupControlListeners();
-  setupAppModalsAndActions();
+  setupControls();
+  setupModals();
   initFirebase();
   setupCameraStream();
-
-  console.log("%c ESP32-CAM COCKPIT DASHBOARD INITIALIZED %c", "background: #00f0ff; color: #000; font-weight: bold; padding: 4px;", "");
 });
